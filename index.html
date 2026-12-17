@@ -1,43 +1,172 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="stylesheet" href="/src/styles.css" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Tauri App</title>
-    <script type="module" src="/src/main.ts" defer></script>
-  </head>
-
-  <body>
-    <main class="container">
-      <h1>Welcome to Tauri</h1>
-
-      <div class="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/src/assets/vite.svg" class="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img
-            src="/src/assets/tauri.svg"
-            class="logo tauri"
-            alt="Tauri logo"
-          />
-        </a>
-        <a href="https://www.typescriptlang.org/docs" target="_blank">
-          <img
-            src="/src/assets/typescript.svg"
-            class="logo typescript"
-            alt="typescript logo"
-          />
-        </a>
-      </div>
-      <p>Click on the Tauri logo to learn more about the framework</p>
-
-      <form class="row" id="greet-form">
-        <input id="greet-input" placeholder="Enter a name..." />
-        <button type="submit">Greet</button>
-      </form>
-      <p id="greet-msg"></p>
-    </main>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Pine Camp</title>
+<style>
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#2e5a3a;touch-action:none;
+-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{display:block;touch-action:none}
+#fsBtn{position:fixed;top:6px;right:6px;z-index:99;width:42px;height:30px;
+background:rgba(255,255,255,0.07);color:rgba(255,255,255,0.65);border:1px solid rgba(255,255,255,0.22);
+border-radius:8px;font-size:15px;line-height:1;padding:0;touch-action:none;-webkit-tap-highlight-color:transparent}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<button id="fsBtn" aria-label="Fullscreen">&#9974;</button>
+<script>
+(function(){var b=document.getElementById('fsBtn'),last=0;function toggle(){var now=Date.now();if(now-last<500)return;last=now;try{if(!document.fullscreenElement&&!document.webkitFullscreenElement){var el=document.documentElement;var fn=el.requestFullscreen||el.webkitRequestFullscreen;if(fn){var p=fn.call(el);if(p&&p.catch)p.catch(function(){});}}else{var ex=document.exitFullscreen||document.webkitExitFullscreen;if(ex)ex.call(document);}setTimeout(function(){window.dispatchEvent(new Event('resize'));},120);}catch(e){}}b.addEventListener('pointerdown',function(e){e.stopPropagation();toggle();});b.addEventListener('touchstart',function(e){e.stopPropagation();},{passive:false});b.addEventListener('click',function(e){e.stopPropagation();});document.addEventListener('fullscreenchange',function(){setTimeout(function(){window.dispatchEvent(new Event('resize'));},150);});window.__lw=document.documentElement.clientWidth||window.innerWidth;window.__lh=document.documentElement.clientHeight||window.innerHeight;setInterval(function(){var cw=document.documentElement.clientWidth,ch=document.documentElement.clientHeight;var cv=document.querySelector('canvas');var stale=cv&&(cv.clientWidth!==cw||cv.clientHeight!==ch);if(stale||(cw&&cw!==window.__lw)||(ch&&ch!==window.__lh)){window.__lw=cw||window.innerWidth;window.__lh=ch||window.innerHeight;try{window.dispatchEvent(new Event('resize'));}catch(e){}}},250);if(window.visualViewport)window.visualViewport.addEventListener('resize',function(){window.dispatchEvent(new Event('resize'));});
+})();
+</script>
+<script>
+(function(){
+'use strict';
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var W=390,H=844,DPR=1,phase='start',winT=0,clock=0,level=1,score=0,best=0,msg='',msgT=0;
+var N=5,grid=[],treeN=0,gx0=0,gy0=0,cell=0;
+var TCOL=['#e05656','#4aa8e0','#ffd43b','#69c96a','#c9a0e8'];
+var AC=null;
+function snd(t){try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();var o=AC.createOscillator(),g=AC.createGain();o.connect(g);g.connect(AC.destination);var n=AC.currentTime;if(t==='put'){o.frequency.setValueAtTime(460,n);o.frequency.exponentialRampToValueAtTime(660,n+0.08);g.gain.setValueAtTime(0.05,n);g.gain.exponentialRampToValueAtTime(0.001,n+0.1);o.start(n);o.stop(n+0.11);}else if(t==='fan'){o.frequency.setValueAtTime(523,n);o.frequency.setValueAtTime(659,n+0.09);o.frequency.setValueAtTime(784,n+0.18);g.gain.setValueAtTime(0.09,n);g.gain.exponentialRampToValueAtTime(0.001,n+0.5);o.start(n);o.stop(n+0.5);}}catch(e){}}
+function vib(ms){try{if(navigator.vibrate)navigator.vibrate(ms);}catch(e){}}
+function saveBest(){if(score>best){best=score;try{localStorage.setItem('camptents_best',String(best));}catch(e){}}}
+function adj8(r,c){return [[r-1,c-1],[r-1,c],[r-1,c+1],[r,c-1],[r,c+1],[r+1,c-1],[r+1,c],[r+1,c+1]];}
+function inB(r,c){return r>=0&&r<N&&c>=0&&c<N;}
+function tentTouching(r,c){
+ var nb=adj8(r,c);
+ for(var i=0;i<nb.length;i++){var rr=nb[i][0],cc=nb[i][1];
+  if(inB(rr,cc)&&grid[rr][cc]===2)return true;}
+ return false;
+}
+function tentAdjTree(r,c){
+ var nb=[[r-1,c],[r+1,c],[r,c-1],[r,c+1]];
+ for(var i=0;i<nb.length;i++){var rr=nb[i][0],cc=nb[i][1];
+  if(inB(rr,cc)&&grid[rr][cc]===1)return true;}
+ return false;
+}
+function treeSatisfied(r,c){
+ var nb=[[r-1,c],[r+1,c],[r,c-1],[r,c+1]];
+ for(var i=0;i<nb.length;i++){var rr=nb[i][0],cc=nb[i][1];
+  if(inB(rr,cc)&&grid[rr][cc]===2)return true;}
+ return false;
+}
+function counts(){
+ var tn=0,st=0;
+ for(var r=0;r<N;r++)for(var c=0;c<N;c++){
+  if(grid[r][c]===2){tn++;if(tentAdjTree(r,c))st++;}}
+ return {tentN:tn,goodTents:st};
+}
+function treesAllHappy(){
+ for(var r=0;r<N;r++)for(var c=0;c<N;c++)if(grid[r][c]===1&&!treeSatisfied(r,c))return false;
+ return true;
+}
+function checkWin(){
+ var cnt=counts();
+ if(cnt.tentN===treeN&&cnt.goodTents===treeN&&treesAllHappy()){
+  var pts=90+level*20;score+=pts;saveBest();msg='Camp approved!  +'+pts;msgT=1.5;winT=1.9;snd('fan');vib(45);
+  return true;}
+ return false;
+}
+function genLevel(){
+ grid=[];
+ for(var r=0;r<N;r++){grid.push([]);for(var c=0;c<N;c++)grid[r].push(0);}
+ treeN=Math.min(5,3+(level>2?1:0));
+ var tents=[],tries=0;
+ while(tents.length<treeN&&tries<500){tries++;
+  var tr=Math.floor(Math.random()*N),tc=Math.floor(Math.random()*N);
+  if(grid[tr][tc]!==0)continue;
+  var bad=false;
+  for(var i=0;i<tents.length;i++){
+   if(Math.abs(tr-tents[i][0])<=1&&Math.abs(tc-tents[i][1])<=1)bad=true;}
+  if(bad)continue;
+  var spots=[[tr-1,tc],[tr+1,tc],[tr,tc-1],[tr,tc+1]].filter(function(p){
+   return inB(p[0],p[1])&&grid[p[0]][p[1]]===0&&
+    !tents.some(function(t){return t[0]===p[0]&&t[1]===p[1];});});
+  if(spots.length===0)continue;
+  var tp=spots[Math.floor(Math.random()*spots.length)];
+  grid[tr][tc]=1;
+  tents.push([tr,tc]);}
+ msg='LEVEL '+level;msgT=1.1;
+}
+function newGame(){level=1;score=0;genLevel();}
+function layout(){
+ cell=Math.floor((W-48)/N);gx0=Math.round((W-cell*N)/2);gy0=Math.round(H*0.26);
+}
+function tap(r,c){
+ if(phase!=='play'||winT>0)return;
+ if(r<0||r>=N||c<0||c>=N)return;
+ if(grid[r][c]===1){msg='That is a pine - pitch beside it';msgT=1.1;return;}
+ if(grid[r][c]===2){grid[r][c]=0;snd('put');vib(6);return;}
+ grid[r][c]=2;
+ if(tentTouching(r,c)){msg='Tents cannot touch each other';msgT=1.2;}
+ else if(!tentAdjTree(r,c)){msg='Pitch next to a pine (up/down/left/right)';msgT=1.2;}
+ else snd('put'),vib(8);
+ checkWin();
+}
+function update(dt){if(msgT>0)msgT-=dt;
+ if(phase!=='play')return;
+ if(winT>0){winT-=dt;if(winT<=0){winT=0;level++;genLevel();}return;}
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#3a7a4a');g.addColorStop(1,'#2e5a3a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ if(phase==='start'){
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='#d8f0d0';ctx.font='bold 42px system-ui,sans-serif';ctx.fillText('Pine Camp',W/2,H*0.14);
+  ctx.fillStyle='rgba(216,240,208,0.9)';ctx.font='16px system-ui,sans-serif';
+  ctx.fillText('Pitch one tent beside each pine',W/2,H*0.14+56);
+  ctx.fillText('Tents never touch - tap again to remove',W/2,H*0.14+84);
+  ctx.fillStyle='#d8f0d0';ctx.globalAlpha=0.5+0.5*Math.sin(clock*3);ctx.font='bold 22px system-ui,sans-serif';ctx.fillText('Tap to Start',W/2,H*0.62);ctx.globalAlpha=1;
+  return;}
+ drawHUD();
+ ctx.fillStyle='rgba(0,0,0,0.18)';ctx.beginPath();ctx.roundRect(gx0-10,gy0-10,cell*N+20,cell*N+20,12);ctx.fill();
+ for(var r=0;r<N;r++)for(var c=0;c<N;c++){
+  var x=gx0+c*cell,y=gy0+r*cell,cx=x+cell/2,cy=y+cell/2;
+  ctx.strokeStyle='rgba(255,255,255,0.15)';ctx.lineWidth=1;ctx.strokeRect(x,y,cell,cell);
+  var v=grid[r][c];
+  if(v===1){
+   ctx.fillStyle='#8a6a4a';ctx.fillRect(cx-2.5,cy+6,5,12);
+   ctx.fillStyle='#2e6a34';
+   ctx.beginPath();ctx.moveTo(cx,cy-24);ctx.lineTo(cx+13,cy+2);ctx.lineTo(cx-13,cy+2);ctx.closePath();ctx.fill();
+   ctx.fillStyle='#3a8a42';
+   ctx.beginPath();ctx.moveTo(cx,cy-16);ctx.lineTo(cx+10,cy+6);ctx.lineTo(cx-10,cy+6);ctx.closePath();ctx.fill();
+   if(!treeSatisfied(r,c)){ctx.strokeStyle='rgba(255,212,59,0.7)';ctx.lineWidth=2;ctx.setLineDash([4,4]);
+    ctx.strokeRect(x+3,y+3,cell-6,cell-6);ctx.setLineDash([]);}
+  }else if(v===2){
+   var col=TCOL[(r*N+c)%TCOL.length];
+   ctx.fillStyle=col;
+   ctx.beginPath();ctx.moveTo(cx,cy-16);ctx.lineTo(cx+16,cy+12);ctx.lineTo(cx-16,cy+12);ctx.closePath();ctx.fill();
+   ctx.fillStyle='rgba(0,0,0,0.25)';
+   ctx.beginPath();ctx.moveTo(cx,cy-16);ctx.lineTo(cx+16,cy+12);ctx.lineTo(cx,cy+12);ctx.closePath();ctx.fill();
+  }else{
+   ctx.fillStyle='rgba(255,255,255,0.4)';ctx.font='14px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+   ctx.fillText('+',cx,cy);}
+ }
+ var cnt=counts();
+ ctx.fillStyle='rgba(216,240,208,0.8)';ctx.font='13px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillText('Tents '+cnt.tentN+'/'+treeN+' · valid '+cnt.goodTents+'/'+treeN,W/2,gy0-28);
+ if(msgT>0&&msg){ctx.globalAlpha=Math.min(1,msgT*2);ctx.fillStyle='#ffd43b';ctx.font='bold 16px system-ui,sans-serif';ctx.fillText(msg,W/2,58);ctx.globalAlpha=1;}
+ if(winT>0){ctx.fillStyle='rgba(46,90,58,0.5)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#ffd43b';ctx.font='bold 32px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Camp approved!',W/2,H*0.4);}
+}
+function drawHUD(){ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle='#d8f0d0';ctx.font='bold 19px system-ui,sans-serif';ctx.fillText('LV '+level,16,32);ctx.font='12px system-ui,sans-serif';ctx.fillStyle='rgba(216,240,208,0.8)';ctx.fillText('SCORE '+score,16,54);ctx.textAlign='right';ctx.fillText('BEST '+best,W-64,54);ctx.textAlign='center';ctx.fillStyle='#d8f0d0';ctx.font='bold 15px system-ui,sans-serif';ctx.fillText('Pitch by pines · tents apart',W/2,32);}
+var last=0;
+function frame(ts){var dt=(ts-last)/1000;if(!(dt>0)||dt>0.05)dt=0.016;last=ts;clock+=dt;try{update(dt);draw();}catch(e){}requestAnimationFrame(frame);}
+function resize(){W=window.innerWidth||W;H=window.innerHeight||H;DPR=Math.min(2,window.devicePixelRatio||1);cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(DPR,0,0,DPR,0,0);layout();}
+window.addEventListener('resize',resize);window.addEventListener('orientationchange',function(){setTimeout(resize,120);});
+function tapAt(x,y){
+ if(phase==='start'){phase='play';newGame();return;}
+ if(winT>0){winT=Math.min(winT,0.06);return;}
+ var c=Math.floor((x-gx0)/cell),r=Math.floor((y-gy0)/cell);
+ tap(r,c);
+}
+window.addEventListener('touchstart',function(e){if(e.cancelable)e.preventDefault();var t=e.changedTouches[0];tapAt(t.clientX,t.clientY);},{passive:false});
+window.addEventListener('mousedown',function(e){tapAt(e.clientX,e.clientY);});
+try{best=parseInt(localStorage.getItem('camptents_best')||'0',10)||0;}catch(e){best=0;}
+layout();resize();genLevel();phase='start';requestAnimationFrame(frame);
+var api={state:function(){return {phase:phase,level:level,score:score,best:best,winT:winT,msg:msg,grid:grid.map(function(row){return row.join('');}),treeN:treeN,counts:counts(),happy:treesAllHappy()};},tapAt:tapAt,tap:function(r,c){tap(r,c);},newGame:function(){newGame();},tick:function(dt){clock+=dt;update(dt);}};
+if(typeof window!=='undefined')window.__camp=api;
+})();
+</script>
+</body>
 </html>
